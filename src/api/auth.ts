@@ -82,7 +82,7 @@ export async function authRequest(
       }
       const messages: Record<number, string> = {
         400: 'Check your name, phone number, and address.',
-        401: 'Unable to sign in with this phone number and device. Please sign in again.',
+        401: 'Unable to sign in with this phone number and device. Sign up first if you do not have an account.',
         403: 'This device is unrecognized or revoked. Contact support to recover access.',
         409: 'An account with this phone number already exists. Sign in instead.',
         404: 'The sign-in service was not found. Check the server address or contact support.',

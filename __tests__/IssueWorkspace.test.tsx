@@ -9,6 +9,13 @@ import IssueWorkspace from '../src/issues/IssueWorkspace';
 import { captureLocation } from '../src/issues/capture';
 import { copyMedia, listIssues, saveIssue } from '../src/issues/storage';
 import { Issue, issueName } from '../src/issues/model';
+import { listServerIssues } from '../src/api/serverIssues';
+
+jest.mock('../src/api/serverIssues', () => ({
+  listServerIssues: jest.fn(),
+  getServerIssue: jest.fn(),
+  serverMediaSource: jest.fn(),
+}));
 
 jest.mock(
   'react-native-safe-area-context',
@@ -22,6 +29,9 @@ jest.mock('lucide-react-native', () =>
       'Camera',
       'Check',
       'ChevronRight',
+      'ChevronLeft',
+      'Cloud',
+      'RefreshCw',
       'FilePlus2',
       'FileText',
       'LogOut',
@@ -98,6 +108,9 @@ async function press(label: string) {
 }
 beforeEach(async () => {
   jest.clearAllMocks();
+  jest
+    .mocked(listServerIssues)
+    .mockResolvedValue({ issues: [], nextCursor: null });
   drafts = {};
   jest.mocked(listIssues).mockImplementation(async () => Object.values(drafts));
   jest.mocked(saveIssue).mockImplementation(async issue => {
@@ -114,9 +127,30 @@ beforeEach(async () => {
   });
   await act(async () => {
     tree = Renderer.create(
-      <IssueWorkspace user={user} onSignOut={jest.fn()} />,
+      <IssueWorkspace user={user} onAuthenticate={jest.fn()} />,
     );
   });
+});
+
+test('server browsing is lazy and separate from offline phone records', async () => {
+  expect(listServerIssues).not.toHaveBeenCalled();
+  await press('New issue');
+  await act(async () =>
+    tree.root.findByType(TextInput).props.onChangeText('Local water leak'),
+  );
+  await press('Save issue');
+  const originals = JSON.stringify(drafts);
+  const writes = jest.mocked(saveIssue).mock.calls.length;
+  await press('Server records');
+  expect(listServerIssues).toHaveBeenCalledTimes(1);
+  expect(button('New issue')).toBeUndefined();
+  expect(button('Open issue 1')).toBeUndefined();
+  expect(visibleText()).toContain('No uploaded records yet');
+  await press('On this phone');
+  expect(button('Open issue 1')).toBeDefined();
+  expect(JSON.stringify(drafts)).toBe(originals);
+  expect(saveIssue).toHaveBeenCalledTimes(writes);
+  expect(listServerIssues).toHaveBeenCalledTimes(1);
 });
 afterEach(async () => {
   await act(async () => tree.unmount());
@@ -252,7 +286,7 @@ test('uploaded voice notes remain playable and seekable while removal stays lock
   await act(async () => {
     tree.unmount();
     tree = Renderer.create(
-      <IssueWorkspace user={user} onSignOut={jest.fn()} />,
+      <IssueWorkspace user={user} onAuthenticate={jest.fn()} />,
     );
   });
   await press('Open issue 1');
@@ -387,7 +421,11 @@ test('saving an account issue automatically uploads it from Home without an Uplo
   await act(async () => {
     tree.unmount();
     tree = Renderer.create(
-      <IssueWorkspace user={user} accessToken="token" onSignOut={jest.fn()} />,
+      <IssueWorkspace
+        user={user}
+        accessToken="token"
+        onAuthenticate={jest.fn()}
+      />,
     );
   });
   await press('New issue');
@@ -408,7 +446,11 @@ test('an unreachable server leaves pending issues local for later upload', async
   await act(async () => {
     tree.unmount();
     tree = Renderer.create(
-      <IssueWorkspace user={user} accessToken="token" onSignOut={jest.fn()} />,
+      <IssueWorkspace
+        user={user}
+        accessToken="token"
+        onAuthenticate={jest.fn()}
+      />,
     );
   });
   await press('New issue');
@@ -437,7 +479,11 @@ test('upload progress and cancellation belong to the uploading card', async () =
   await act(async () => {
     tree.unmount();
     tree = Renderer.create(
-      <IssueWorkspace user={user} accessToken="token" onSignOut={jest.fn()} />,
+      <IssueWorkspace
+        user={user}
+        accessToken="token"
+        onAuthenticate={jest.fn()}
+      />,
     );
   });
   await press('New issue');

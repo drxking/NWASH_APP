@@ -13,7 +13,17 @@ Each account's issues are stored separately under:
 
 This folder contains `issue.json`, image files, and `.m4a` audio files. Relative media filenames remain valid if iOS changes the app container path. Serialized writes and a recoverable temporary manifest protect against interrupted metadata replacement. The list shows a storage error rather than silently omitting an unreadable draft. A pending GPS operation becomes unavailable after restart.
 
-Deleting an attachment or issue is explicit and confirmed. Signing out does not delete drafts. Sign back into the same account to see them. Removing app data or uninstalling the app removes local issues; there is no server copy yet. Files are not saved to the public photo gallery. Android backup is disabled; issue directories are excluded from iOS backups.
+Deleting a draft attachment or issue is explicit and confirmed. Removing app data or uninstalling the app removes local issues. Successfully uploaded copies remain on the backend and can be browsed online after successful signin. Files are not saved to the public photo gallery. Android backup is disabled; issue directories are excluded from iOS backups.
+
+## Local and server tabs
+
+**On this phone** opens by default. It contains only this account's locally saved issues and media, including existing uploaded copies. Capture, offline reading, draft editing, status filters and upload behavior stay local. No server-history request runs just because the user signs in or opens this tab.
+
+**Server records** opens a read-only online browser. It requests `GET /issues?limit=20` when selected, with explicit Previous page, Next page and Refresh actions. Pagination retains cursor history and only the current page's records in React memory; it does not accumulate or sync the whole history. View record requests detail. Media is streamed with bearer headers only after selecting a photo or recording. Switching tabs discards this browser state and aborts its outstanding request; leaving an attachment or backgrounding stops playback. No server records, manifests or attachment files are written into the local issue store. Native media/network stacks may temporarily buffer/cache bytes; this is not an offline server-record backup.
+
+Network errors explain how to use the local tab. Failed pagination keeps the last loaded page visible and retries the failed request without changing page position. 429 displays a countdown and blocks early retries; 401 offers signin. Server history is never merged with locally captured issues. A record created on this phone may have a local copy in one tab and its uploaded copy in the other.
+
+After reinstall, the local tab starts empty. Existing uploaded records are accessible in the server tab after successful signin to the original account. Unsynced drafts are gone. Authentication still requires an active recognized device binding; platform identifier changes require the existing recovery policy. See [backend-agent-prompt.md](backend-agent-prompt.md) for the backend contract.
 
 ## Local shape for future upload
 

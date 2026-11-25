@@ -7,16 +7,12 @@ import { Action, Field, Page, message, styles } from './components';
 
 export default function AuthScreen({
   onSession,
-  onOffline,
-  onBack,
   initialError,
 }: {
   onSession: (session: Session) => Promise<void>;
-  onOffline: () => Promise<void>;
-  onBack?: () => void;
   initialError?: string;
 }) {
-  const [isSignup, setIsSignup] = useState(false);
+  const [isSignup, setIsSignup] = useState(true);
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -59,7 +55,7 @@ export default function AuthScreen({
     });
   return (
     <Page
-      title={isSignup ? 'Create account' : 'Sign in'}
+      title={isSignup ? 'Sign up' : 'Sign in'}
       transitionKey={isSignup ? 'signup' : 'login'}
       error={error}
       busy={busy}
@@ -102,11 +98,12 @@ export default function AuthScreen({
         />
       ) : null}
       <Text style={styles.hint}>
-        We use this device’s identifier to recognize your device when you sign
-        in.
+        {isSignup
+          ? 'Your phone is recognized automatically. Already registered? Sign in.'
+          : 'Sign in with the phone number you used to sign up on this phone.'}
       </Text>
       <Action
-        label={isSignup ? 'Create account' : 'Sign in'}
+        label={isSignup ? 'Sign up' : 'Sign in'}
         disabled={busy || retry.remaining > 0}
         onPress={submit}
       />
@@ -116,7 +113,7 @@ export default function AuthScreen({
         </Text>
       ) : null}
       <Action
-        label={isSignup ? 'Go to sign in' : 'Go to sign up'}
+        label={isSignup ? 'Sign in' : 'Sign up'}
         secondary
         disabled={busy}
         onPress={() => {
@@ -126,30 +123,6 @@ export default function AuthScreen({
           setError('');
         }}
       />
-      <Action
-        label="Continue offline"
-        secondary
-        disabled={busy}
-        onPress={() => {
-          if (locked.current) return;
-          locked.current = true;
-          setBusy(true);
-          onOffline()
-            .catch(failure => setError(message(failure)))
-            .finally(() => {
-              locked.current = false;
-              setBusy(false);
-            });
-        }}
-      />
-      {onBack ? (
-        <Action
-          label="Back to workspace"
-          secondary
-          disabled={busy}
-          onPress={onBack}
-        />
-      ) : null}
     </Page>
   );
 }

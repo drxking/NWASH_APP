@@ -161,41 +161,6 @@ export async function validSession(
     refreshing.delete(session.user.id);
   }
 }
-export async function authorizedAction(
-  session: Session,
-  path: string,
-  body?: object,
-  status = 200,
-) {
-  let live = await validSession(session);
-  try {
-    return await authRequest(path, body, live.accessToken, status);
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    live = await validSession(live, true);
-    return authRequest(path, body, live.accessToken, status);
-  }
-}
-export async function endSession(
-  session: Session,
-  forgetDevice = false,
-): Promise<{ revoked: boolean }> {
-  let revoked = false;
-  try {
-    await authorizedAction(
-      session,
-      forgetDevice ? 'forget-device' : 'logout',
-      undefined,
-      204,
-    );
-    revoked = true;
-  } catch (error) {
-    if (forgetDevice) throw error;
-  }
-  // Forget-device fails visibly if revocation is unconfirmed; ordinary logout always clears locally.
-  await forget();
-  return { revoked };
-}
 // Use this for future private API/media fetches. Never attach bearer tokens to external URLs.
 export async function authenticatedFetch(
   session: Session,

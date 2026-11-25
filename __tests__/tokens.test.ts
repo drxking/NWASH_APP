@@ -1,7 +1,6 @@
 import * as Keychain from 'react-native-keychain';
-import { ApiError, Session } from '../src/api/auth';
+import { Session } from '../src/api/auth';
 import {
-  endSession,
   forget,
   remember,
   restore,
@@ -126,38 +125,6 @@ test('a refresh cannot overwrite a newly selected account', async () => {
     JSON.parse(jest.mocked(Keychain.setGenericPassword).mock.calls.at(-1)![1])
       .user.id,
   ).toBe('other-account');
-});
-
-test('logout revokes with bearer before clearing secure storage and never forgets the device', async () => {
-  const session = { ...expired(), expiresAt: Date.now() + 3600000 };
-  await remember(session);
-  fetchMock.mockResolvedValue(ok({}, 204));
-  await expect(endSession(session)).resolves.toEqual({ revoked: true });
-  expect(fetchMock.mock.calls[0][0]).toMatch(/\/auth\/logout$/);
-  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
-    'Bearer old-access',
-  );
-  expect(Keychain.resetGenericPassword).toHaveBeenCalled();
-  await expect(validSession(session)).rejects.toMatchObject({ status: 401 });
-});
-
-test('offline logout clears local storage while reporting unconfirmed server revocation', async () => {
-  const session = { ...expired(), expiresAt: Date.now() + 3600000 };
-  await remember(session);
-  fetchMock.mockRejectedValue(new TypeError('Offline'));
-  await expect(endSession(session)).resolves.toEqual({ revoked: false });
-  expect(Keychain.resetGenericPassword).toHaveBeenCalled();
-});
-
-test('forget-device uses its separate route and does not claim success offline', async () => {
-  const session = { ...expired(), expiresAt: Date.now() + 3600000 };
-  await remember(session);
-  fetchMock.mockRejectedValueOnce(new TypeError('Offline'));
-  await expect(endSession(session, true)).rejects.toBeInstanceOf(ApiError);
-  expect(Keychain.resetGenericPassword).not.toHaveBeenCalled();
-  fetchMock.mockResolvedValueOnce(ok({}, 204));
-  await expect(endSession(session, true)).resolves.toEqual({ revoked: true });
-  expect(fetchMock.mock.calls.at(-1)![0]).toMatch(/\/auth\/forget-device$/);
 });
 
 test('private requests send bearer and refresh only once on 401', async () => {

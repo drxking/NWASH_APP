@@ -1,14 +1,8 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { Alert, TextInput } from 'react-native';
+import { TextInput } from 'react-native';
 import App from '../App';
-import {
-  restore,
-  remember,
-  transfer,
-  guest,
-  endSession,
-} from '../src/api/session';
+import { restore, transfer, guest } from '../src/api/session';
 import { login, signup } from '../src/api/auth';
 
 jest.mock(
@@ -19,14 +13,14 @@ jest.mock(
 jest.mock('../src/issues/IssueWorkspace', () => {
   const ReactModule = require('react');
   const { View, Text, Pressable } = require('react-native');
-  return function MockWorkspace({ onSignOut }: { onSignOut: () => void }) {
+  return function MockWorkspace({ onAccount }: { onAccount: () => void }) {
     return ReactModule.createElement(
       View,
       null,
       ReactModule.createElement(Text, null, 'Home'),
       ReactModule.createElement(Pressable, {
-        accessibilityLabel: 'Sign out',
-        onPress: onSignOut,
+        accessibilityLabel: 'Account',
+        onPress: onAccount,
       }),
     );
   };
@@ -35,7 +29,6 @@ jest.mock('../src/issues/IssueWorkspace', () => {
 jest.mock('../src/api/session', () => ({
   restore: jest.fn(async () => null),
   onSessionChange: jest.fn(() => () => {}),
-  endSession: jest.fn(async () => ({ revoked: true })),
   remember: jest.fn(async () => {}),
   forget: jest.fn(async () => {}),
   transfer: jest.fn(async () => {}),
@@ -59,6 +52,7 @@ beforeEach(async () => {
   await act(async () => {
     renderer = ReactTestRenderer.create(<App />);
   });
+  await act(async () => button('Sign in').props.onPress());
 }, 15000);
 afterEach(async () => {
   await act(async () => renderer.unmount());
@@ -94,7 +88,7 @@ test('invalid phone does not call the API', async () => {
   );
 });
 
-test('successful login opens Home and sign out returns to login', async () => {
+test('successful login opens Home and account has no signout or device removal', async () => {
   mockLogin.mockResolvedValue({
     accessToken: 'token',
     user: { id: '1', email: 'user@example.com' },
@@ -104,10 +98,11 @@ test('successful login opens Home and sign out returns to login', async () => {
   expect(mockLogin).toHaveBeenCalledWith('+9779812345678');
   expect(JSON.stringify(renderer.toJSON())).toContain('Home');
   expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
-  const signOut = button('Sign out');
-  await act(async () => signOut.props.onPress());
-  expect(renderer.root.findAllByType(TextInput)).toHaveLength(1);
-  expect(input('Phone number').props.value).toBeDefined();
+  await act(async () => button('Account').props.onPress());
+  expect(button('Sign out')).toBeUndefined();
+  expect(button('Forget this device')).toBeUndefined();
+  await act(async () => button('Back to workspace').props.onPress());
+  expect(JSON.stringify(renderer.toJSON())).toContain('Home');
 });
 
 test('failed login stays on login and shows the error', async () => {
@@ -125,9 +120,9 @@ test('sign up creates an account and opens Home', async () => {
     accessToken: 'token',
     user: { id: '2', phoneNumber: '+9779812345678' },
   });
-  await act(async () => button('Go to sign up').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   await credentials();
-  await act(async () => button('Create account').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   expect(mockSignup).toHaveBeenCalledWith(
     'Sam Example',
     '+9779812345678',
@@ -138,36 +133,52 @@ test('sign up creates an account and opens Home', async () => {
 });
 
 test('signup requires an address', async () => {
-  await act(async () => button('Go to sign up').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   await credentials();
   await act(async () => input('Address').props.onChangeText('   '));
-  await act(async () => button('Create account').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   expect(mockSignup).not.toHaveBeenCalled();
   expect(JSON.stringify(renderer.toJSON())).toContain('Enter your address');
 });
 
 test('switching modes preserves phone and clears signup details', async () => {
   await credentials();
-  await act(async () => button('Go to sign up').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   expect(input('Phone number').props.value).toBe('9812345678');
-  await act(async () => button('Go to sign in').props.onPress());
+  await act(async () => button('Sign in').props.onPress());
   expect(renderer.root.findAllByType(TextInput)).toHaveLength(1);
 });
 
 test('signup requires a full name', async () => {
-  await act(async () => button('Go to sign up').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   await credentials();
   await act(async () => input('Full name').props.onChangeText('   '));
-  await act(async () => button('Create account').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   expect(mockSignup).not.toHaveBeenCalled();
   expect(JSON.stringify(renderer.toJSON())).toContain('Enter your full name');
 });
 
-test('guest access opens Home without calling login', async () => {
-  await act(async () => button('Continue offline').props.onPress());
-  expect(mockLogin).not.toHaveBeenCalled();
-  expect(remember).toHaveBeenCalledWith(guest);
-  expect(JSON.stringify(renderer.toJSON())).toContain('Home');
+test('new users start with signup and only signup and signin actions', async () => {
+  await act(async () => renderer.unmount());
+  await act(async () => {
+    renderer = ReactTestRenderer.create(<App />);
+  });
+  expect(renderer.root.findAllByType(TextInput)).toHaveLength(3);
+  expect(button('Sign up')).toBeDefined();
+  expect(button('Sign in')).toBeDefined();
+  expect(button('Continue offline')).toBeUndefined();
+  expect(button('Sign out')).toBeUndefined();
+  expect(button('Forget this device')).toBeUndefined();
+});
+
+test('a saved guest must sign up or sign in before opening Home', async () => {
+  await act(async () => renderer.unmount());
+  jest.mocked(restore).mockResolvedValue(guest);
+  await act(async () => {
+    renderer = ReactTestRenderer.create(<App />);
+  });
+  expect(renderer.root.findAllByType(TextInput)).toHaveLength(3);
+  expect(JSON.stringify(renderer.toJSON())).not.toContain('Home');
 });
 
 test('remembered account opens offline without server authentication', async () => {
@@ -183,21 +194,6 @@ test('remembered account opens offline without server authentication', async () 
   expect(JSON.stringify(renderer.toJSON())).toContain('Home');
 });
 
-test('offline logout explicitly reports that server revocation is unconfirmed', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  jest.mocked(endSession).mockResolvedValueOnce({ revoked: false });
-  mockLogin.mockResolvedValue({ accessToken: 'token', user: { id: '1' } });
-  await credentials();
-  await act(async () => button('Sign in').props.onPress());
-  await act(async () => button('Sign out').props.onPress());
-  expect(alert).toHaveBeenCalledWith(
-    'Signed out locally',
-    expect.stringContaining('Server revocation was not confirmed'),
-  );
-  expect(button('Sign in')).toBeDefined();
-  alert.mockRestore();
-});
-
 test('duplicate signup offers login without attempting to register or sign in automatically', async () => {
   const { ApiError } = jest.requireActual('../src/api/auth');
   mockSignup.mockRejectedValueOnce(
@@ -206,12 +202,12 @@ test('duplicate signup offers login without attempting to register or sign in au
       409,
     ),
   );
-  await act(async () => button('Go to sign up').props.onPress());
+  await act(async () => button('Sign up').props.onPress());
   await credentials();
-  await act(async () => button('Create account').props.onPress());
-  expect(button('Go to sign in')).toBeDefined();
+  await act(async () => button('Sign up').props.onPress());
+  expect(button('Sign in')).toBeDefined();
   expect(mockLogin).not.toHaveBeenCalled();
-  await act(async () => button('Go to sign in').props.onPress());
+  await act(async () => button('Sign in').props.onPress());
   expect(input('Phone number').props.value).toBe('9812345678');
 });
 

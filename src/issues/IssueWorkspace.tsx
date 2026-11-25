@@ -49,6 +49,7 @@ import { canAutoUpload, serverReachable } from './autoUpload';
 import { uploadIssue, UploadError } from './upload';
 import { colors } from '../theme';
 import VoiceNote, { Waveform } from './VoiceNote';
+import ServerRecords from './ServerRecords';
 import {
   clampSeek,
   compactWaveform,
@@ -185,13 +186,11 @@ function IconButton({
 
 export default function IssueWorkspace({
   user,
-  onSignOut,
   accessToken = '',
   onAuthenticate,
   onAccount,
 }: {
   user: User;
-  onSignOut: () => void;
   accessToken?: string;
   onAuthenticate?: () => void;
   onAccount?: () => void;
@@ -229,6 +228,7 @@ export default function IssueWorkspace({
   const [filter, setFilter] = useState<
     'all' | 'draft' | 'pending_upload' | 'uploaded'
   >('all');
+  const [source, setSource] = useState<'phone' | 'server'>('phone');
   const descriptionScroll = useRef<FlatList<Issue>>(null);
   const descriptionFocused = useRef(false);
   function revealDescription() {
@@ -789,9 +789,54 @@ export default function IssueWorkspace({
   useEffect(() => {
     descriptionScroll.current?.scrollToOffset({ offset: 0, animated: false });
   }, [editorId]);
+  const sourceTabs = !issue ? (
+    <View accessibilityRole="tablist" style={styles.sources}>
+      {(
+        [
+          { key: 'phone', label: 'On this phone' },
+          { key: 'server', label: 'Server records' },
+        ] as const
+      ).map(item => (
+        <Pressable
+          key={item.key}
+          accessibilityRole="tab"
+          accessibilityLabel={item.label}
+          accessibilityState={{
+            selected: source === item.key,
+            disabled: busy,
+          }}
+          disabled={busy}
+          onPress={() => setSource(item.key)}
+          style={[styles.source, source === item.key && styles.sourceSelected]}
+        >
+          <Text
+            style={[
+              styles.sourceText,
+              source === item.key && styles.sourceSelectedText,
+            ]}
+          >
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  ) : null;
+  if (source === 'server' && !issue)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <StatusBar barStyle="dark-content" />
+        {sourceTabs}
+        <ServerRecords
+          key={user.id}
+          session={{ accessToken, user }}
+          onAuthenticate={onAuthenticate}
+        />
+      </SafeAreaView>
+    );
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+      {sourceTabs}
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -923,11 +968,11 @@ export default function IssueWorkspace({
                           ? 'Sign in'
                           : onAccount
                           ? 'Account'
-                          : 'Sign out'
+                          : 'Sign in'
                       }
                       icon={UserRound}
                       disabled={busy}
-                      onPress={onAccount || onSignOut}
+                      onPress={onAccount || onAuthenticate || (() => {})}
                     />
                   )}
                 </View>
@@ -955,6 +1000,9 @@ export default function IssueWorkspace({
                         user.phoneNumber ||
                         user.email ||
                         'Guest'}
+                    </Text>
+                    <Text style={styles.micro}>
+                      Saved on this phone. Available offline.
                     </Text>
                     <AnimatedPressable
                       onPressIn={newIssueMotion.onPressIn}
@@ -1023,7 +1071,9 @@ export default function IssueWorkspace({
                           key={item.key}
                           accessibilityRole="tab"
                           accessibilityLabel={`${item.label} issues`}
-                          accessibilityState={{ selected: filter === item.key }}
+                          accessibilityState={{
+                            selected: filter === item.key,
+                          }}
                           onPress={() => setFilter(item.key)}
                           style={[styles.filter]}
                         >
@@ -1394,6 +1444,32 @@ export default function IssueWorkspace({
 }
 
 const styles = StyleSheet.create({
+  sources: {
+    flexDirection: 'row',
+    marginHorizontal: 24,
+    marginTop: 12,
+    marginBottom: 8,
+    alignSelf: 'center',
+    width: '90%',
+    maxWidth: 472,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.muted,
+  },
+  source: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  sourceSelected: { borderBottomColor: colors.accent },
+  sourceText: {
+    fontFamily: 'Poppins-Regular',
+    fontSize: 13,
+    color: colors.secondary,
+  },
+  sourceSelectedText: { fontFamily: 'Poppins-SemiBold', color: colors.text },
   safe: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },

@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Session } from './src/api/auth';
 import {
-  endSession,
   guest,
   onSessionChange,
   remember,
@@ -20,7 +19,6 @@ import { colors } from './src/theme';
 function AppContent() {
   const [starting, setStarting] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
-  const [returnWorkspace, setReturnWorkspace] = useState<Session | null>(null);
   const [pending, setPending] = useState<Session | null>(null);
   const [error, setError] = useState('');
   const [account, setAccount] = useState(false);
@@ -28,9 +26,6 @@ function AppContent() {
     () =>
       onSessionChange(updated => {
         setSession(current =>
-          current?.user.id === updated.user.id ? updated : current,
-        );
-        setReturnWorkspace(current =>
           current?.user.id === updated.user.id ? updated : current,
         );
       }),
@@ -41,7 +36,6 @@ function AppContent() {
     setPending(result);
     await transfer(result);
     setPending(null);
-    setReturnWorkspace(null);
     setSession(result);
   }
   useEffect(() => {
@@ -50,10 +44,7 @@ function AppContent() {
       .then(saved => {
         if (!alive || !saved) return;
         // Offline restore never implies server authorization. Refresh occurs before API work.
-        if (saved.user.id === guest.user.id) {
-          setSession(saved);
-          return;
-        }
+        if (saved.user.id === guest.user.id) return;
         setPending(saved);
         return transfer(saved).then(() => {
           if (alive) {
@@ -64,9 +55,7 @@ function AppContent() {
       })
       .catch(() => {
         if (alive)
-          setError(
-            'Could not restore your workspace. Retry or continue offline.',
-          );
+          setError('Could not restore your workspace. Please sign in again.');
       })
       .finally(() => {
         if (alive) setStarting(false);
@@ -75,16 +64,6 @@ function AppContent() {
       alive = false;
     };
   }, []);
-  const signedOut = (confirmed = true) => {
-    setAccount(false);
-    if (!confirmed)
-      Alert.alert(
-        'Signed out locally',
-        'Your local session was cleared. Server revocation was not confirmed. Connect and sign in again to manage your server session.',
-      );
-    setSession(null);
-    setReturnWorkspace(null);
-  };
   if (starting)
     return (
       <SafeAreaView style={styles.fill}>
@@ -92,45 +71,16 @@ function AppContent() {
       </SafeAreaView>
     );
   if (account && session)
-    return (
-      <AccountScreen
-        session={session}
-        onBack={() => setAccount(false)}
-        onSignedOut={signedOut}
-        onLogin={() => {
-          setReturnWorkspace(session);
-          setSession(null);
-          setAccount(false);
-        }}
-      />
-    );
+    return <AccountScreen session={session} onBack={() => setAccount(false)} />;
   if (session)
     return (
       <Transition style={styles.fill} transitionKey="workspace">
         <IssueWorkspace
+          key={session.user.id}
           user={session.user}
           accessToken={session.accessToken}
-          onAccount={
-            session.user.id !== guest.user.id
-              ? () => setAccount(true)
-              : undefined
-          }
-          onAuthenticate={() => {
-            setReturnWorkspace(session);
-            setSession(null);
-          }}
-          onSignOut={() => {
-            if (session.user.id === guest.user.id) {
-              setReturnWorkspace(session);
-              setSession(null);
-              return;
-            }
-            endSession(session)
-              .then(result => signedOut(result.revoked))
-              .catch(failure =>
-                Alert.alert('Sign out failed', message(failure)),
-              );
-          }}
+          onAccount={() => setAccount(true)}
+          onAuthenticate={() => setSession(null)}
         />
       </Transition>
     );
@@ -149,7 +99,6 @@ function AppContent() {
                 .then(() => {
                   setSession(pending);
                   setPending(null);
-                  setReturnWorkspace(null);
                 })
                 .catch(failure => setError(message(failure)));
             }}
@@ -162,17 +111,7 @@ function AppContent() {
         </View>
       </SafeAreaView>
     );
-  return (
-    <AuthScreen
-      initialError={error}
-      onSession={openAccount}
-      onOffline={async () => {
-        await remember(guest);
-        setSession(guest);
-      }}
-      onBack={returnWorkspace ? () => setSession(returnWorkspace) : undefined}
-    />
-  );
+  return <AuthScreen initialError={error} onSession={openAccount} />;
 }
 export default function App() {
   return (

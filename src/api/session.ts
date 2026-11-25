@@ -3,14 +3,7 @@ import { newId } from '../issues/model';
 import { Session } from './auth';
 import { guest } from './tokens';
 import { listIssues, issuePath, saveIssue } from '../issues/storage';
-export {
-  remember,
-  restore,
-  forget,
-  guest,
-  endSession,
-  onSessionChange,
-} from './tokens';
+export { remember, restore, forget, guest, onSessionChange } from './tokens';
 let activeTransfer: { accountId: string; promise: Promise<void> } | null = null;
 export function transfer(session: Session): Promise<void> {
   if (session.user.id === guest.user.id) return Promise.resolve();

@@ -49,13 +49,13 @@ Run `bash setup-react-native.sh` to reinstall JavaScript dependencies from the l
 
 ## Authentication
 
-Email/password login and signup open Home after a successful API response. Signup requires a password of at least 8 characters. Successful sign-in is remembered securely so the workspace opens offline after restarting. Sign out removes the remembered account; saved issues remain. Passwords are never stored. The backend is required; there is no mock account.
+New users sign up with full name, phone number, and address. The app reads the phone identifier automatically. The entry screen offers only **Sign up** and **Sign in**, starting with signup. Signin uses the registered phone number and phone identifier. Successful authentication opens Home and is remembered securely. There are no signout or forget-device actions.
 
 Give [docs/BACKEND_PROMPT.md](docs/BACKEND_PROMPT.md) to the Codex building the API server. It defines endpoints, exact JSON responses, account seeding, and backend tests.
 
 The client API URL is in `src/api/auth.ts`, initially `http://127.0.0.1:8000/api/v1`. Run your backend on port 8000 on this computer. `npm run android` forwards both Metro (8081) and the API (8000) to the USB phone. If the app is already installed, run `adb reverse tcp:8000 tcp:8000` after reconnecting the phone. Use an HTTPS URL for a deployed backend. Production Android builds block plain HTTP.
 
-Login uses email and password. Signup collects full name, email, password, and confirm password. Passwords must match; confirmation stays on the client. The backend must implement POST /api/v1/auth/signup with the session response described in the backend prompt.
+See [docs/phone-auth.md](docs/phone-auth.md) for the phone and device authentication contract.
 
 ## Issue capture
 
@@ -65,15 +65,17 @@ Home now contains **New issue** and the issues saved on this phone. An issue nee
 
 ## Offline access
 
-Choose **Continue offline** on the login screen to capture issues without an account or internet connection. Guest Home has a **Sign in** action. After online login or signup, guest drafts and media transfer automatically to that account. Transfer failures preserve originals and offer Retry transfer.
+Signup or signin is required before first use. Existing saved accounts can reopen their workspace offline. Previously saved guest drafts transfer automatically after successful signup or signin; transfer failures preserve originals and offer Retry transfer.
 
-Remembered accounts reopen without contacting the server, even if their access token has expired. Offline workspace access does not authorize server requests; online reauthentication is required when a server rejects credentials. No upload or refresh-token endpoint is introduced. Session identity and access tokens use native secure storage; passwords are never saved. Explicit sign-out clears the remembered account without deleting drafts.
+Remembered accounts reopen without contacting the server, even if their access token has expired. Offline workspace access does not authorize server requests; online reauthentication is required when a server rejects credentials. Session identity and tokens use native secure storage.
 
 This version adds a native secure-storage dependency: rebuild Android with `npm run android`. On a Mac, install iOS pods before rebuilding in Xcode.
 
 ## Uploading
 
-Account users can upload an issue from its editor or let pending issues upload automatically from Home. Guests choose Sign in to upload. Progress and Cancel upload are available. A 401 offers Sign in to upload while preserving offline workspace access; Back to workspace returns without authenticating.
+Home separates **On this phone** (local records and media, available offline) from **Server records** (online browsing, 20 records per page). Server history loads only when that tab is opened. View record loads detail; photos and recordings stream only when selected. Remote records are held temporarily in memory and never copied into local issue storage. After reinstall, the local tab is empty and uploaded history remains browsable online after signin. See [docs/backend-agent-prompt.md](docs/backend-agent-prompt.md) for the backend implementation prompt.
+
+Account users can upload an issue from its editor or let pending issues upload automatically from Home. Guests choose Sign in to upload. Progress and Cancel upload are available. A 401 offers Sign in to upload while preserving offline workspace access; Signin offers the same two authentication actions.
 
 The first attempted upload freezes the metadata and makes that issue read-only, preserving the exact snapshot and media for retries. Acknowledged issues appear under Sent and retain their local files and separate server ids. This backend has no update API; uploading an edited version under the same id is not supported. On timeouts or network failures, Retry upload sends the same snapshot. Retry-After is respected for rate limits. Automatic uploads run while Home is open in the foreground, after saving, after returning to the app, and at 15-second intervals. Temporary failures use increasing retry delays (up to five minutes); rate limits respect Retry-After. Going to the background cancels active requests safely. Full operating-system background uploading is not enabled. Content/format errors require a manual attempt or correction; 401 pauses this session until sign-in. Cancelling an automatic upload suppresses it for this workspace session; the issue’s manual retry remains available.
 
