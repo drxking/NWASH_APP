@@ -1,9 +1,15 @@
 import { Issue } from './model';
 import { API_BASE_URL } from '../api/auth';
-export function canAutoUpload(issue: Issue, ownerId: string, now = Date.now()) {
+export function canAutoUpload(
+  issue: Issue,
+  ownerId: string,
+  now = Date.now(),
+  approvalStatus: 'pending' | 'approved' | 'rejected' = 'approved',
+) {
   if (
     issue.ownerId !== ownerId ||
     ownerId === 'local-guest-v1' ||
+    approvalStatus !== 'approved' ||
     issue.status !== 'pending_upload' ||
     issue.locationStatus === 'pending'
   ) {

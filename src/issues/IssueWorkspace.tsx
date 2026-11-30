@@ -245,6 +245,8 @@ export default function IssueWorkspace({
   const pendingLocations = useRef(new Set<string>());
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {});
   const backRef = useRef<() => void>(() => {});
+  const canUpload =
+    !user.approvalStatus || user.approvalStatus === 'approved';
 
   useEffect(() => {
     mounted.current = true;
@@ -706,7 +708,12 @@ export default function IssueWorkspace({
     }
     const target = issues.find(
       item =>
-        canAutoUpload(item, user.id) && !cancelledUploads.current.has(item.id),
+        canAutoUpload(
+          item,
+          user.id,
+          Date.now(),
+          user.approvalStatus || 'approved',
+        ) && !cancelledUploads.current.has(item.id),
     );
     if (!target) {
       return;
@@ -723,7 +730,12 @@ export default function IssueWorkspace({
       );
       if (
         latest &&
-        canAutoUpload(latest, user.id) &&
+        canAutoUpload(
+          latest,
+          user.id,
+          Date.now(),
+          user.approvalStatus || 'approved',
+        ) &&
         mounted.current &&
         foreground.current &&
         !locked.current &&
@@ -983,6 +995,20 @@ export default function IssueWorkspace({
                   <Text accessibilityRole="alert" style={styles.error}>
                     {error}
                   </Text>
+                ) : null}
+                {user.approvalStatus && user.approvalStatus !== 'approved' ? (
+                  <View style={styles.approvalNotice}>
+                    <Text style={styles.approvalTitle}>
+                      {user.approvalStatus === 'pending'
+                        ? 'Account approval pending'
+                        : 'Account approval required'}
+                    </Text>
+                    <Text style={styles.approvalText}>
+                      {user.approvalStatus === 'pending'
+                        ? 'An administrator must approve your account before you can upload records. Your issues remain safely saved on this phone.'
+                        : 'This account cannot upload records yet. Contact an administrator for help.'}
+                    </Text>
+                  </View>
                 ) : null}
                 {needsLogin && onAuthenticate ? (
                   <Button
@@ -1335,6 +1361,8 @@ export default function IssueWorkspace({
                         label={
                           issue.status === 'uploaded'
                             ? 'Uploaded'
+                            : !canUpload
+                            ? 'Awaiting approval'
                             : issue.upload
                             ? 'Retry upload'
                             : 'Upload issue'
@@ -1342,6 +1370,7 @@ export default function IssueWorkspace({
                         disabled={
                           busy ||
                           recording ||
+                          !canUpload ||
                           issue.locationStatus === 'pending' ||
                           issue.status === 'uploaded'
                         }
@@ -1589,6 +1618,26 @@ const styles = StyleSheet.create({
   },
   emptyText: { color: BLACK, fontFamily: 'Poppins-Regular', fontSize: 12 },
   uploadPanel: { marginTop: 12, gap: 3 },
+  approvalNotice: {
+    marginTop: 18,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    gap: 4,
+  },
+  approvalTitle: {
+    color: colors.text,
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 14,
+  },
+  approvalText: {
+    color: colors.secondary,
+    fontFamily: 'Poppins-Regular',
+    fontSize: 12,
+    lineHeight: 18,
+  },
   uploadHeading: {
     flexDirection: 'row',
     alignItems: 'center',

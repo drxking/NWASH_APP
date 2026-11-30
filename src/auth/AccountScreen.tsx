@@ -18,6 +18,16 @@ export default function AccountScreen({
       <Text style={styles.tt}>{session.user.phoneNumber || 'Unavailable'}</Text>
       <Text style={styles.label}>Address</Text>
       <Text style={styles.tt}>{session.user.address || 'Unavailable'}</Text>
+      {session.user.approvalStatus && session.user.approvalStatus !== 'approved' ? (
+        <>
+          <Text style={styles.label}>Upload access</Text>
+          <Text style={styles.tt}>
+            {session.user.approvalStatus === 'pending'
+              ? 'Waiting for administrator approval'
+              : 'Not approved — contact an administrator'}
+          </Text>
+        </>
+      ) : null}
       <Action label="Back to workspace" secondary onPress={onBack} />
     </Page>
   );

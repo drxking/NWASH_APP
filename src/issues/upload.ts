@@ -69,6 +69,17 @@ export async function uploadIssue(
       401,
     );
   }
+  if (
+    session.user.approvalStatus &&
+    session.user.approvalStatus !== 'approved'
+  ) {
+    throw new UploadError(
+      session.user.approvalStatus === 'rejected'
+        ? 'An administrator has not approved this account for uploads. Contact support.'
+        : 'Your account is waiting for administrator approval. You can keep saving issues on this phone.',
+      403,
+    );
+  }
   if (issue.ownerId !== session.user.id) {
     throw new UploadError('This issue belongs to another account.');
   }

@@ -1,13 +1,15 @@
 import { getDeviceIdentity } from './device';
 
 // Development only. Set this to your deployed HTTPS /api/v1 URL before release.
-export const API_BASE_URL = 'http://192.168.1.76:8000/api/v1';
+export const API_BASE_URL = 'http://110.34.8.143:8001/api/v1';
 export type User = {
   id: string;
   email?: string;
   fullName?: string;
   phoneNumber?: string;
   address?: string;
+  /** Server-owned account approval state. Legacy responses are treated as approved. */
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
 };
 // Optional token metadata supports offline guests and pre-rollout saved accounts.
 export type Session = {
@@ -140,6 +142,13 @@ export function parseSession(data: any, phoneRequired = true): Session {
   const user: User = { id: data.user.id };
   for (const key of ['email', 'fullName', 'phoneNumber', 'address'] as const)
     if (typeof data.user[key] === 'string') user[key] = data.user[key];
+  if (
+    data.user.approvalStatus === 'pending' ||
+    data.user.approvalStatus === 'approved' ||
+    data.user.approvalStatus === 'rejected'
+  ) {
+    user.approvalStatus = data.user.approvalStatus;
+  }
   return {
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
