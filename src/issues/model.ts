@@ -1,3 +1,4 @@
+import { Analysis } from './analysis';
 export type Attachment = {
   id: string;
   file: string;
@@ -19,9 +20,11 @@ export type Issue = {
   description: string;
   photos: Attachment[];
   audio: Attachment[];
+  analysis?: Analysis | null;
   status: 'draft' | 'pending_upload' | 'uploaded';
   upload?: {
     metadata: string;
+    files?: { id: string; file: string; size: number; sha256: string }[];
     retryAt?: number;
     lastStatus?: number;
     attempts?: number;

@@ -25,8 +25,11 @@ export function canAutoUpload(
     issue.upload.lastStatus >= 500
   );
 }
-export async function serverReachable() {
+export async function serverReachable(signal?: AbortSignal) {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  if (signal?.aborted) controller.abort();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
     const response = await fetch(`${API_BASE_URL}/ready`, {
@@ -37,5 +40,6 @@ export async function serverReachable() {
     return false;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
   }
 }

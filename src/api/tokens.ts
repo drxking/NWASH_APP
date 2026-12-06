@@ -15,6 +15,15 @@ export const guest: Session = {
 };
 let active: Session | null = null;
 let generation = 0;
+const accountListeners = new Set<() => void>();
+export function onAccountChange(listener: () => void) {
+  accountListeners.add(listener);
+  return () => {
+    accountListeners.delete(listener);
+  };
+}
+export const accountIsActive = (id: string) => active?.user.id === id;
+
 let writes: Promise<unknown> = Promise.resolve();
 const listeners = new Set<(session: Session) => void>();
 const refreshing = new Map<string, Promise<Session>>();
@@ -56,6 +65,8 @@ function persist(session: Session, expected?: number): Promise<void> {
 }
 export function remember(session: Session) {
   generation++;
+  active = null;
+  accountListeners.forEach(listener => listener());
   return persist(session);
 }
 export async function restore(): Promise<Session | null> {
@@ -80,6 +91,8 @@ export async function restore(): Promise<Session | null> {
 }
 export async function forget() {
   generation++;
+  active = null;
+  accountListeners.forEach(listener => listener());
   const operation = writes
     .catch(() => {})
     .then(async () => {

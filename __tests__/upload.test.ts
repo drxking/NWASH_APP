@@ -1,10 +1,17 @@
+import { getServerIssue } from '../src/api/serverIssues';
 import FS from 'react-native-fs';
 import { remember } from '../src/api/tokens';
 import { uploadIssue, metadataFor } from '../src/issues/upload';
 import { createIssue } from '../src/issues/model';
 import { saveIssue } from '../src/issues/storage';
+jest.mock('../src/api/serverIssues', () => ({
+  getServerIssue: jest.fn(async () => {
+    throw new Error('offline');
+  }),
+}));
 jest.mock('react-native-fs', () => ({
   stat: jest.fn(async () => ({ size: 1000 })),
+  hash: jest.fn(async () => 'original-hash'),
 }));
 jest.mock('../src/issues/storage', () => ({
   saveIssue: jest.fn(async () => {}),
@@ -218,19 +225,17 @@ test('uploads refresh an expired session and send the replacement bearer without
     expiresAt: Date.now() - 1000,
   };
   await remember(session);
-  const fetch = jest
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        accessToken: 'replacement',
-        refreshToken: 'after',
-        expiresIn: 3600,
-        tokenType: 'Bearer',
-        user: account.user,
-      }),
-    } as Response);
+  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      accessToken: 'replacement',
+      refreshToken: 'after',
+      expiresIn: 3600,
+      tokenType: 'Bearer',
+      user: account.user,
+    }),
+  } as Response);
   response = {
     status: 201,
     body: { issue: { id: 'server', clientIssueId: issue.id, attachments: [] } },
@@ -252,4 +257,85 @@ test('rejects uploads belonging to a different account before sending files', as
     'belongs to another account',
   );
   expect(saveIssue).not.toHaveBeenCalled();
+});
+
+test.each([200, 201])(
+  'HTTP %s only acknowledges upload; pending analysis remains pending',
+  async status => {
+    const issue = draft();
+    response = {
+      status,
+      body: {
+        issue: {
+          id: 'server',
+          clientIssueId: issue.id,
+          attachments: [],
+          analysis: {
+            status: 'pending',
+            error: null,
+            analyzedAt: null,
+            result: null,
+          },
+        },
+        replayed: status === 200,
+      },
+    };
+    const done = await uploadIssue(issue, account, jest.fn());
+    expect(done.status).toBe('uploaded');
+    expect(done.analysis).toEqual({
+      status: 'pending',
+      error: null,
+      analyzedAt: null,
+      result: null,
+    });
+  },
+);
+
+test('retry rejects modified attachment bytes before sending', async () => {
+  const issue = {
+    ...draft(),
+    photos: [{ id: 'photo', file: 'photo.jpg', createdAt: 'now' }],
+  };
+  response = { status: 503, body: {} };
+  await expect(uploadIssue(issue, account, jest.fn())).rejects.toThrow(
+    'Server unavailable',
+  );
+  const frozen = jest.mocked(saveIssue).mock.calls[0][0];
+  expect(frozen.upload?.files?.[0].sha256).toBe('original-hash');
+  jest.mocked(FS.hash).mockResolvedValueOnce('changed-hash');
+  await expect(
+    uploadIssue(
+      { ...frozen, upload: { ...frozen.upload!, retryAt: undefined } },
+      account,
+      jest.fn(),
+    ),
+  ).rejects.toThrow('differs from the frozen upload');
+});
+
+test('fetches worker state after upload without confusing AI failure with upload failure', async () => {
+  const issue = draft();
+  response = {
+    status: 201,
+    body: { issue: { id: 'server', clientIssueId: issue.id, attachments: [] } },
+  };
+  jest
+    .mocked(getServerIssue)
+    .mockResolvedValueOnce({
+      analysis: {
+        status: 'failed',
+        error: 'worker_failed',
+        result: null,
+        analyzedAt: null,
+      },
+    } as never);
+  const done = await uploadIssue(issue, account, jest.fn());
+  expect(getServerIssue).toHaveBeenCalledWith(
+    account,
+    'server',
+    expect.anything(),
+  );
+  expect(done.status).toBe('uploaded');
+  expect(done.analysis?.status).toBe('failed');
+  expect(done.description).toBe(issue.description);
+  expect(done.upload?.serverIssueId).toBe('server');
 });

@@ -12,6 +12,14 @@ import {
 import { ApiError } from '../src/api/auth';
 import { copyMedia, saveIssue } from '../src/issues/storage';
 
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/docs',
+  readFile: jest.fn(async () => {
+    throw new Error('missing');
+  }),
+  mkdir: jest.fn(),
+  writeFile: jest.fn(),
+}));
 jest.mock('../src/api/serverIssues', () => ({
   listServerIssues: jest.fn(),
   getServerIssue: jest.fn(),

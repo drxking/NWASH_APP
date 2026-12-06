@@ -1,5 +1,6 @@
 import FS from 'react-native-fs';
 import { locationIsActive } from './locationTasks';
+import { parseAnalysis } from './analysis';
 import { Issue } from './model';
 
 const root = `${FS.DocumentDirectoryPath}/issues-v1`;
@@ -66,6 +67,7 @@ export async function listIssues(ownerId: string): Promise<Issue[]> {
         ) {
           issue.locationStatus = issue.location ? 'captured' : 'unavailable';
         }
+        issue.analysis = parseAnalysis(issue.analysis);
         result.push(issue);
         loaded = true;
         break;

@@ -41,6 +41,7 @@ import { message } from '../auth/components';
 import { useRetryDelay } from '../auth/useRetryDelay';
 import { colors } from '../theme';
 import { formatTime } from './audio';
+import AnalysisPanel from './AnalysisPanel';
 import { issueName } from './model';
 
 const recordDate = (value: string) =>
@@ -398,6 +399,14 @@ export default function ServerRecords({
           {recordTime(selected.clientCreatedAt)}
         </Text>
         {notice}
+        <Text style={styles.caption}>Upload: Uploaded</Text>
+        <AnalysisPanel
+          key={session.user.id + selected.id}
+          session={session}
+          issueId={selected.id}
+          initial={selected.analysis}
+          attachments={selected.attachments}
+        />
         {selected.description ? (
           <Text selectable style={styles.description}>
             {selected.description}

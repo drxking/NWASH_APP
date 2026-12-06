@@ -167,13 +167,13 @@ test('503 remains retryable without consuming a session', async () => {
   );
 });
 
-test('release builds refuse the development HTTP API URL', () => {
+test('release builds allow the explicitly configured HTTP test server', () => {
   const environment = globalThis as unknown as { __DEV__: boolean };
   const original = environment.__DEV__;
   environment.__DEV__ = false;
   try {
     const { requireSecureApi } = jest.requireActual('../src/api/auth');
-    expect(requireSecureApi).toThrow('HTTPS API URL');
+    expect(requireSecureApi).not.toThrow();
   } finally {
     environment.__DEV__ = original;
   }

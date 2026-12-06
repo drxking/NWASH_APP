@@ -1,3 +1,6 @@
+import { AppState } from 'react-native';
+import { getServerIssue } from '../api/serverIssues';
+import { parseAnalysis } from './analysis';
 import FS from 'react-native-fs';
 import { API_BASE_URL, Session, ApiError, requireSecureApi } from '../api/auth';
 import { validSession } from '../api/tokens';
@@ -118,6 +121,21 @@ export async function uploadIssue(
       );
     }
     let total = 0;
+    const files: NonNullable<Issue['upload']>['files'] = [];
+    if (
+      issue.upload?.files &&
+      (issue.upload.files.length !== all.length ||
+        !all.every(item =>
+          issue.upload!.files!.some(
+            file => file.id === item.id && file.file === item.file,
+          ),
+        ))
+    ) {
+      throw new UploadError(
+        'The frozen attachments changed. Original evidence is required to retry.',
+        409,
+      );
+    }
     for (const item of all) {
       const size = Number((await FS.stat(mediaPath(issue, item.file))).size);
       const photo = issue.photos.some(p => p.id === item.id);
@@ -129,6 +147,15 @@ export async function uploadIssue(
           413,
         );
       }
+      const sha256 = await FS.hash(mediaPath(issue, item.file), 'sha256');
+      const original = issue.upload?.files?.find(file => file.id === item.id);
+      if (original && (original.size !== size || original.sha256 !== sha256)) {
+        throw new UploadError(
+          'An attachment differs from the frozen upload. Restore the original before retrying.',
+          409,
+        );
+      }
+      files.push({ id: item.id, file: item.file, size, sha256 });
       total += size;
       mime(item.file);
     }
@@ -150,6 +177,7 @@ export async function uploadIssue(
       upload: {
         ...issue.upload,
         metadata,
+        files,
         retryAt: undefined,
         lastStatus: undefined,
         attempts: (issue.upload?.attempts || 0) + 1,
@@ -272,11 +300,13 @@ export async function uploadIssue(
         'Incomplete server acknowledgement. Your files are kept for retry.',
       );
     }
-    const done: Issue = {
+    let done: Issue = {
       ...frozen,
       status: 'uploaded',
+      analysis: parseAnalysis(server.analysis),
       upload: {
         metadata,
+        files,
         serverIssueId: server.id,
         attachments: server.attachments,
         uploadedAt: new Date().toISOString(),
@@ -284,6 +314,34 @@ export async function uploadIssue(
     };
     await saveIssue(done);
     progress(100);
+    // Upload success is durable before checking the asynchronous worker. A failed
+    // read must never turn a saved upload into an upload failure.
+    if (
+      !cancelled &&
+      AppState.currentState !== 'background' &&
+      AppState.currentState !== 'inactive'
+    ) {
+      const controller = new AbortController();
+      cancelRequest = () => controller.abort();
+      const state = AppState.addEventListener('change', value => {
+        if (value !== 'active') controller.abort();
+      });
+      try {
+        const refreshed = await getServerIssue(
+          authorized,
+          server.id,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
+          done = { ...done, analysis: refreshed.analysis || null };
+          await saveIssue(done);
+        }
+      } catch {
+        /* Keep acknowledgement and evidence; the detail view can refresh. */
+      } finally {
+        state.remove();
+      }
+    }
     return done;
   } catch (failure) {
     const error =

@@ -154,3 +154,20 @@ test('expired offline accounts restore for drafts without a network call', async
   expect((await restore())?.user.id).toBe(user.id);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test('protected audio range requests retain Range and bearer headers', async () => {
+  const session = { ...expired(), expiresAt: Date.now() + 3600000 };
+  await remember(session);
+  fetchMock.mockResolvedValue({ ok: true, status: 206 });
+  await authenticatedFetch(
+    session,
+    '/issues/server/attachments/audio/content',
+    { headers: { Range: 'bytes=1000-2000' } },
+  );
+  expect(fetchMock.mock.calls[0][1].headers.get('Range')).toBe(
+    'bytes=1000-2000',
+  );
+  expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe(
+    'Bearer old-access',
+  );
+});

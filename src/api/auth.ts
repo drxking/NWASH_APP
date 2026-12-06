@@ -1,7 +1,15 @@
 import { getDeviceIdentity } from './device';
 
-// Development only. Set this to your deployed HTTPS /api/v1 URL before release.
-export const API_BASE_URL = 'http://110.34.8.143:8001/api/v1';
+// Temporary HTTP server for release APK testing. Use HTTPS for production.
+// export const API_BASE_URL = 'http://110.34.8.143:8001/api/v1';
+// const RELEASE_TEST_API_URL = 'http://110.34.8.143:8001/api/v1';
+
+
+
+export const API_BASE_URL = 'https://f749d63b-8001.inc1.devtunnels.ms/api/v1';
+const RELEASE_TEST_API_URL = 'https://f749d63b-8001.inc1.devtunnels.ms/api/v1';
+ 
+
 export type User = {
   id: string;
   email?: string;
@@ -33,7 +41,11 @@ export function normalizePhoneNumber(value: string): string | null {
   return /^\+[1-9]\d{7,14}$/.test(normalized) ? normalized : null;
 }
 export function requireSecureApi() {
-  if (!__DEV__ && !API_BASE_URL.startsWith('https://'))
+  if (
+    !__DEV__ &&
+    !API_BASE_URL.startsWith('https://') &&
+    API_BASE_URL !== RELEASE_TEST_API_URL
+  )
     throw new ApiError(
       'Configure the HTTPS API URL before deploying this app.',
     );

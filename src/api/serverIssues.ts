@@ -6,6 +6,7 @@ import {
   retryAfter,
 } from './auth';
 import { authenticatedFetch, validSession } from './tokens';
+import { Analysis, parseAnalysis } from '../issues/analysis';
 import { CaptureLocation } from '../issues/model';
 
 export type ServerAttachment = {
@@ -19,6 +20,7 @@ export type ServerAttachment = {
 };
 export type ServerIssue = {
   id: string;
+  analysis?: Analysis | null;
   clientIssueId: string;
   clientCreatedAt: string;
   clientUpdatedAt: string;
@@ -86,7 +88,9 @@ function parseIssue(value: any): ServerIssue {
     )
       throw new ApiError('The server returned an invalid record location.');
   }
-  return value;
+  return value.analysis === undefined
+    ? value
+    : { ...value, analysis: parseAnalysis(value.analysis) };
 }
 
 async function read(session: Session, path: string, signal?: AbortSignal) {

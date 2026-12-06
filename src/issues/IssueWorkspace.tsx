@@ -50,6 +50,7 @@ import { uploadIssue, UploadError } from './upload';
 import { colors } from '../theme';
 import VoiceNote, { Waveform } from './VoiceNote';
 import ServerRecords from './ServerRecords';
+import AnalysisPanel from './AnalysisPanel';
 import {
   clampSeek,
   compactWaveform,
@@ -245,8 +246,7 @@ export default function IssueWorkspace({
   const pendingLocations = useRef(new Set<string>());
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {});
   const backRef = useRef<() => void>(() => {});
-  const canUpload =
-    !user.approvalStatus || user.approvalStatus === 'approved';
+  const canUpload = !user.approvalStatus || user.approvalStatus === 'approved';
 
   useEffect(() => {
     mounted.current = true;
@@ -1131,6 +1131,54 @@ export default function IssueWorkspace({
                   </>
                 ) : (
                   <>
+                    {issue.status === 'uploaded' &&
+                    issue.upload?.serverIssueId ? (
+                      <AnalysisPanel
+                        key={user.id + issue.id}
+                        session={{ user, accessToken }}
+                        issueId={issue.upload.serverIssueId}
+                        initial={issue.analysis}
+                        attachments={[
+                          ...issue.photos.map(a => ({
+                            ...a,
+                            kind: 'photo' as const,
+                          })),
+                          ...issue.audio.map(a => ({
+                            ...a,
+                            kind: 'audio' as const,
+                          })),
+                        ].map(a => ({
+                          ...a,
+                          sizeBytes: issue.upload?.files?.find(
+                            file => file.id === a.id,
+                          )?.size,
+                          id:
+                            issue.upload?.attachments?.find(
+                              remote => remote.clientAttachmentId === a.id,
+                            )?.id || 'unmapped-' + a.id,
+                        }))}
+                        onUpdate={async analysis => {
+                          const saved = (await listIssues(user.id)).find(
+                            item => item.id === issue.id,
+                          );
+                          if (
+                            !saved ||
+                            !mounted.current ||
+                            current.current?.id !== saved.id
+                          )
+                            return;
+                          const updated = { ...saved, analysis };
+                          await saveIssue(updated);
+                          if (
+                            mounted.current &&
+                            current.current?.id === updated.id
+                          ) {
+                            current.current = updated;
+                            setIssue(updated);
+                          }
+                        }}
+                      />
+                    ) : null}
                     <View
                       accessibilityLiveRegion="polite"
                       style={styles.locationCard}
@@ -1240,6 +1288,10 @@ export default function IssueWorkspace({
                         </View>
                         <Text style={styles.count}>{issue.audio.length}</Text>
                       </View>
+                      <Text style={styles.micro}>
+                        Audio above 25,000,000 bytes cannot be transcribed.
+                        Upload limit: 30 MiB per voice note.
+                      </Text>
                       {issue.audio.map((audio, index) => (
                         <VoiceNote
                           key={audio.id}

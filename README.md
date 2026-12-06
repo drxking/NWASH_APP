@@ -53,7 +53,7 @@ New users sign up with full name, phone number, and address. The app reads the p
 
 Give [docs/BACKEND_PROMPT.md](docs/BACKEND_PROMPT.md) to the Codex building the API server. It defines endpoints, exact JSON responses, account seeding, and backend tests.
 
-The client API URL is in `src/api/auth.ts`, initially `http://127.0.0.1:8000/api/v1`. Run your backend on port 8000 on this computer. `npm run android` forwards both Metro (8081) and the API (8000) to the USB phone. If the app is already installed, run `adb reverse tcp:8000 tcp:8000` after reconnecting the phone. Use an HTTPS URL for a deployed backend. Production Android builds block plain HTTP.
+The client API URL is in `src/api/auth.ts`, currently `http://110.34.8.143:8001/api/v1`. Release APK testing temporarily allows this exact URL, and Android's release network security configuration allows HTTP only to `110.34.8.143`. HTTP sends credentials and data without encryption. Before production distribution, switch to HTTPS and remove the temporary exception in `src/api/auth.ts` and `android/app/src/release/res/xml/release_network_security_config.xml`. For a local backend on port 8000, `npm run android` forwards both Metro (8081) and the API (8000) to the USB phone; use `http://127.0.0.1:8000/api/v1` in a debug build.
 
 See [docs/phone-auth.md](docs/phone-auth.md) for the phone and device authentication contract.
 
