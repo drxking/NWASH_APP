@@ -4,39 +4,82 @@ import { Session } from '../api/auth';
 import { getServerIssue } from '../api/serverIssues';
 import { accountIsActive, onAccountChange } from '../api/tokens';
 import { colors } from '../theme';
-import {
-  Analysis,
-  Condition,
-  parseAnalysis,
-  processingError,
-} from './analysis';
+import { Analysis, parseAnalysis } from './analysis';
 import { cacheAnalysis, readAnalysis } from './analysisCache';
 import { startAnalysisPolling } from './analysisPolling';
 import { serverReachable } from './autoUpload';
 
 type Evidence = { id: string; kind: 'photo' | 'audio'; sizeBytes?: number };
-function Section({ title, text }: { title: string; text?: string | null }) {
+const stages = [
+  'excellent',
+  'good',
+  'needs_attention',
+  'poor',
+  'critical',
+] as const;
+function ConditionView({
+  label,
+  statuses,
+}: {
+  label: string;
+  statuses: string[];
+}) {
+  // Use the most concerning assessed photo. Missing evidence has no rating.
+  const index = statuses.reduce(
+    (worst, status) =>
+      Math.max(
+        worst,
+        stages.findIndex(stage => stage === status),
+      ),
+    -1,
+  );
+  const labels = ['Excellent', 'Good', 'Fair', 'Poor', 'Critical'];
+  const value = index < 0 ? 'Not assessed' : labels[index];
   return (
-    <View style={styles.section}>
-      <Text style={styles.heading}>{title}</Text>
-      <Text selectable style={styles.text}>
-        {text || 'Not available yet.'}
+    <View style={styles.condition}>
+      <Text accessibilityRole="header" style={styles.conditionLabel}>
+        {label}
       </Text>
+      <Text style={styles.conditionValue}>{value}</Text>
+      <View
+        accessible
+        accessibilityLabel={
+          label + ': ' + value + (index < 0 ? '' : ', ' + (index + 1) + ' / 5')
+        }
+        style={styles.scale}
+      >
+        {stages.map((stage, step) => (
+          <View
+            key={stage}
+            style={[styles.segment, step === index && styles.activeSegment]}
+          />
+        ))}
+      </View>
+      <View style={styles.scaleLabels}>
+        <Text style={styles.scaleLabel}>{labels[0]}</Text>
+        <Text style={styles.scaleLabel}>{labels[4]}</Text>
+      </View>
     </View>
   );
 }
-function ConditionView({ label, value }: { label: string; value: Condition }) {
-  const labels = {
-    good: 'Good',
-    needs_attention: 'Needs attention',
-    poor: 'Poor',
-    unknown: 'Unknown',
-  };
+function Section({
+  title,
+  text,
+  empty,
+}: {
+  title: string;
+  text?: string | null;
+  empty: string;
+}) {
   return (
-    <Section
-      title={label}
-      text={[labels[value.status], ...value.observations].join('\n')}
-    />
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {title}
+      </Text>
+      <Text selectable style={[styles.text, !text && styles.placeholder]}>
+        {text || empty}
+      </Text>
+    </View>
   );
 }
 export function AnalysisContent({
@@ -47,127 +90,37 @@ export function AnalysisContent({
   attachments: Evidence[];
 }) {
   const result = analysis?.result;
+  const photoIds = new Set(
+    attachments.filter(a => a.kind === 'photo').map(a => a.id),
+  );
+  const photos =
+    result?.photos.filter(photo => photoIds.has(photo.attachmentId)) || [];
+  const empty =
+    analysis?.status === 'pending' || analysis?.status === 'processing'
+      ? 'Summary is being prepared…'
+      : 'No summary available.';
   return (
     <>
-      <Text style={styles.heading}>
-        AI processing: {analysis?.status || 'Not available'}
-      </Text>
-      {analysis?.analyzedAt ? (
-        <Text style={styles.text}>Analyzed: {analysis.analyzedAt}</Text>
-      ) : null}
-      {analysis?.error ? (
-        <Text style={styles.text}>
-          Processing error: {processingError(analysis.error)}
-        </Text>
-      ) : null}
-      <Section title="Description Summary" text={result?.descriptionSummary} />
-      <Section title="Audio Summary" text={result?.audioSummary} />
-      <Section title="Combined Summary" text={result?.overallSummary} />
+      <View style={styles.conditions}>
+        <ConditionView
+          label="Tap condition"
+          statuses={photos.map(p => p.tapCondition.status)}
+        />
+        <ConditionView
+          label="Sanitary condition"
+          statuses={photos.map(p => p.sanitaryCondition.status)}
+        />
+      </View>
       <Section
-        title="Recommended Actions"
-        text={result?.recommendations.join('\n')}
+        title="Description summary"
+        text={result?.descriptionSummary}
+        empty={empty}
       />
-      {attachments
-        .filter(a => a.kind === 'photo')
-        .map((a, index) => {
-          const finding = result?.photos.find(p => p.attachmentId === a.id);
-          return (
-            <View key={a.id} style={styles.evidence}>
-              <Text style={styles.heading}>Photo {index + 1} findings</Text>
-              <Text style={styles.text}>
-                Tap visible:{' '}
-                {finding?.tapVisible === true
-                  ? 'Yes'
-                  : finding?.tapVisible === false
-                  ? 'No'
-                  : 'Unknown'}
-              </Text>
-              <ConditionView
-                label="Tap condition"
-                value={
-                  finding?.tapCondition || {
-                    status: 'unknown',
-                    observations: [],
-                  }
-                }
-              />
-              <ConditionView
-                label="Sanitary condition"
-                value={
-                  finding?.sanitaryCondition || {
-                    status: 'unknown',
-                    observations: [],
-                  }
-                }
-              />
-              {finding?.limitations.length ? (
-                <Section
-                  title="Photo limitations"
-                  text={finding.limitations.join('\n')}
-                />
-              ) : null}
-              {result?.errors
-                .filter(e => e.attachmentId === a.id)
-                .map((e, i) => (
-                  <Text key={i} style={styles.text}>
-                    {processingError(e.code)}
-                  </Text>
-                ))}
-            </View>
-          );
-        })}
-      {attachments
-        .filter(a => a.kind === 'audio')
-        .map((a, index) => (
-          <View key={a.id} style={styles.evidence}>
-            <Section
-              title={`Recording ${index + 1} transcript`}
-              text={
-                result?.transcripts.find(t => t.attachmentId === a.id)?.text
-              }
-            />
-            {(a.sizeBytes || 0) > 25000000 ? (
-              <Text style={styles.text}>
-                Audio above 25,000,000 bytes cannot be transcribed. The
-                recording is preserved.
-              </Text>
-            ) : null}
-            {result?.errors
-              .filter(e => e.attachmentId === a.id)
-              .map((e, i) => (
-                <Text key={i} style={styles.text}>
-                  {processingError(e.code)}
-                </Text>
-              ))}
-          </View>
-        ))}
-      {result?.errors
-        .filter(e => !attachments.some(a => a.id === e.attachmentId))
-        .map((e, i) => (
-          <Section
-            key={i}
-            title="Processing error"
-            text={processingError(e.code)}
-          />
-        ))}
-      <Section title="Limitations" text={result?.limitations.join('\n')} />
       <Section
-        title="Water safety"
-        text={
-          result?.waterSafety
-            ? `Backend advisory (unverified): ${result.waterSafety}`
-            : null
-        }
+        title="Audio summary"
+        text={result?.audioSummary}
+        empty={empty}
       />
-      <Text style={styles.text}>
-        AI observations cannot establish that water is safe to drink. Water
-        quality testing is required.
-      </Text>
-      {analysis?.status === 'partial' || analysis?.status === 'failed' ? (
-        <Text style={styles.text}>
-          Some analysis is unavailable. Your original evidence is preserved.
-        </Text>
-      ) : null}
     </>
   );
 }
@@ -270,32 +223,80 @@ export default function AnalysisPanel({
         onPress={() => setRevision(v => v + 1)}
         style={styles.refresh}
       >
-        <Text style={styles.heading}>Refresh analysis</Text>
+        <Text style={styles.refreshText}>Refresh analysis</Text>
       </Pressable>
     </View>
   );
 }
 const styles = StyleSheet.create({
-  panel: {
-    marginVertical: 20,
-    padding: 16,
-    borderRadius: 18,
+  panel: { marginTop: 28, gap: 28 },
+  conditions: { gap: 12 },
+  condition: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 22,
+  },
+  conditionLabel: {
+    fontFamily: 'Poppins-Medium',
+    color: colors.secondary,
+    fontSize: 14,
+    lineHeight: 22,
+  },
+  conditionValue: {
+    fontFamily: 'Poppins-SemiBold',
+    color: colors.text,
+    fontSize: 30,
+    lineHeight: 44,
+    letterSpacing: -0.7,
+    marginTop: 8,
+  },
+  scale: { flexDirection: 'row', gap: 5, marginTop: 18 },
+  segment: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: colors.soft,
-    gap: 12,
   },
-  section: { gap: 5 },
-  evidence: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.secondary,
-    paddingTop: 12,
-    gap: 8,
+  activeSegment: { backgroundColor: colors.accent },
+  scaleLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
   },
-  heading: { fontFamily: 'Poppins-Medium', color: colors.text, fontSize: 14 },
+  scaleLabel: {
+    fontFamily: 'Poppins-Regular',
+    fontSize: 10,
+    lineHeight: 18,
+    color: colors.secondary,
+  },
+  section: { gap: 10 },
+  heading: {
+    fontFamily: 'Poppins-SemiBold',
+    color: colors.text,
+    fontSize: 24,
+    lineHeight: 34,
+    letterSpacing: -0.5,
+  },
   text: {
     fontFamily: 'Poppins-Regular',
-    color: colors.secondary,
-    lineHeight: 22,
-    fontSize: 13,
+    color: colors.text,
+    lineHeight: 26,
+    fontSize: 15,
   },
-  refresh: { paddingVertical: 12 },
+  placeholder: { color: colors.secondary },
+  refresh: {
+    alignSelf: 'flex-start',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.muted,
+    minHeight: 44,
+  },
+  refreshText: {
+    fontFamily: 'Poppins-Medium',
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 20,
+  },
 });

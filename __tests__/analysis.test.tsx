@@ -54,7 +54,7 @@ test('missing and intermediate results remain null and malformed conditions beco
   ).toBe('unknown');
 });
 
-test('renders separate summaries, ID matched evidence, original transcript language, and partial errors', async () => {
+test('renders only concise summaries and condition ratings from matching photos', async () => {
   let tree!: Renderer.ReactTestRenderer;
   await act(async () => {
     tree = Renderer.create(
@@ -102,16 +102,49 @@ test('renders separate summaries, ID matched evidence, original transcript langu
     .map(n => n.props.children)
     .flat()
     .join('\n');
-  expect(text).toContain('Description Summary\nDescription only');
-  expect(text).toContain('Audio Summary\nAudio only');
-  expect(text).toContain('Combined Summary\nCombined report');
-  expect(text).toContain('Unknown');
-  expect(text).toContain('Second tap broken');
+  expect(text).toContain('Description summary\nDescription only');
+  expect(text).toContain('Audio summary\nAudio only');
+  expect(text).toContain('Poor');
   expect(text).toContain('Sanitary condition');
-  expect(text).toContain('पानी चुहिन्छ');
-  expect(text).toContain('This photo could not be assessed.');
+  expect(text).not.toContain('Combined report');
+  expect(text).not.toContain('Second tap broken');
+  expect(text).not.toContain('पानी चुहिन्छ');
+  expect(text).not.toContain('Repair tap');
+  expect(text).not.toContain('Visual inspection only');
   expect(text).not.toContain('Wrong photo');
   expect(text).not.toContain('Wrong transcript');
+  await act(async () => tree.unmount());
+});
+
+test('keeps labels English and preserves backend summary text verbatim', async () => {
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {
+    tree = Renderer.create(
+      <AnalysisContent
+        analysis={analysis('completed', {
+          descriptionSummary:
+            'धाराको अवस्था राम्रो छ।\n  सामान्य मर्मत आवश्यक छ। यो तेस्रो वाक्य हो।',
+          audioSummary: 'धेरै बिग्रेको छैन।',
+        })}
+        attachments={[]}
+      />,
+    );
+  });
+  const text = tree.root
+    .findAllByType(Text)
+    .map(n => n.props.children)
+    .flat()
+    .join(' ');
+  expect(text).toContain('Description summary');
+  expect(text).toContain('Audio summary');
+  expect(text).toContain(
+    'धाराको अवस्था राम्रो छ।\n  सामान्य मर्मत आवश्यक छ। यो तेस्रो वाक्य हो।',
+  );
+  expect(text).toContain('धेरै बिग्रेको छैन।');
+  expect(text).not.toContain('विवरणको सारांश');
+  expect(text).toContain('Not assessed');
+  expect(text).toContain('Tap condition');
+  expect(text).toContain('Sanitary condition');
   await act(async () => tree.unmount());
 });
 

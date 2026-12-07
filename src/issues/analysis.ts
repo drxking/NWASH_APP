@@ -1,5 +1,11 @@
 export type Condition = {
-  status: 'good' | 'needs_attention' | 'poor' | 'unknown';
+  status:
+    | 'excellent'
+    | 'good'
+    | 'needs_attention'
+    | 'poor'
+    | 'critical'
+    | 'unknown';
   observations: string[];
 };
 export type AnalysisResult = {
@@ -29,7 +35,14 @@ const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
 const text = (value: unknown) => (typeof value === 'string' ? value : null);
 const condition = (value: any): Condition => ({
-  status: ['good', 'needs_attention', 'poor', 'unknown'].includes(value?.status)
+  status: [
+    'excellent',
+    'good',
+    'needs_attention',
+    'poor',
+    'critical',
+    'unknown',
+  ].includes(value?.status)
     ? value.status
     : 'unknown',
   observations: strings(value?.observations),

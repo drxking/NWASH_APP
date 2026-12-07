@@ -1289,8 +1289,7 @@ export default function IssueWorkspace({
                         <Text style={styles.count}>{issue.audio.length}</Text>
                       </View>
                       <Text style={styles.micro}>
-                        Audio above 25,000,000 bytes cannot be transcribed.
-                        Upload limit: 30 MiB per voice note.
+                        Upload limit: 10 MiB per voice note.
                       </Text>
                       {issue.audio.map((audio, index) => (
                         <VoiceNote

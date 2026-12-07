@@ -3,16 +3,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
+  Image,
   BackHandler,
   FlatList,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import Sound from 'react-native-nitro-sound';
 import {
   ArrowLeft,
   Camera,
@@ -23,24 +22,25 @@ import {
   MapPin,
   Mic,
   Play,
-  RefreshCw,
   Square,
   X,
+  RefreshCw,
   type LucideIcon,
 } from 'lucide-react-native';
+import Sound from 'react-native-nitro-sound';
+import { formatTime } from './audio';
 import { ApiError, Session } from '../api/auth';
 import {
   getServerIssue,
   listServerIssues,
   ServerAttachment,
+  serverMediaSource,
   ServerIssue,
   ServerIssuePage,
-  serverMediaSource,
 } from '../api/serverIssues';
 import { message } from '../auth/components';
 import { useRetryDelay } from '../auth/useRetryDelay';
 import { colors } from '../theme';
-import { formatTime } from './audio';
 import AnalysisPanel from './AnalysisPanel';
 import { issueName } from './model';
 
@@ -287,15 +287,15 @@ export default function ServerRecords({
       if (value !== 'active') setAttachment(null);
     });
     return () => {
+      state.remove();
       request.current?.abort();
       request.current = null;
-      state.remove();
     };
   }, [loadPage]);
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (loading || (!attachment && !selected)) return false;
+      if (loading || !selected) return false;
       if (attachment) setAttachment(null);
       else setSelected(null);
       return true;
@@ -393,13 +393,13 @@ export default function ServerRecords({
           </View>
         </View>
         <Text accessibilityRole="header" style={styles.detailTitle}>
-          {recordDate(selected.clientCreatedAt)}
+          Record details
         </Text>
         <Text style={styles.detailTime}>
+          {recordDate(selected.clientCreatedAt)} ·{' '}
           {recordTime(selected.clientCreatedAt)}
         </Text>
         {notice}
-        <Text style={styles.caption}>Upload: Uploaded</Text>
         <AnalysisPanel
           key={session.user.id + selected.id}
           session={session}
@@ -407,54 +407,21 @@ export default function ServerRecords({
           initial={selected.analysis}
           attachments={selected.attachments}
         />
-        {selected.description ? (
-          <Text selectable style={styles.description}>
-            {selected.description}
-          </Text>
-        ) : null}
-        {selected.locationStatus === 'captured' && selected.location ? (
-          <View style={styles.location}>
-            <MapPin size={16} color={colors.secondary} strokeWidth={1.6} />
-            <Text selectable style={styles.caption}>
-              {selected.location.latitude.toFixed(5)},{' '}
-              {selected.location.longitude.toFixed(5)}
-            </Text>
-          </View>
-        ) : null}
         {photos.length ? (
           <View style={styles.section}>
-            <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>Photos</Text>
-              <Text style={styles.caption}>{photos.length}</Text>
-            </View>
-            <View style={styles.photoGrid}>
-              {photos.map((item, index) => (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={'View server photo ' + (index + 1)}
-                  accessibilityState={{
-                    selected: attachment?.id === item.id,
-                    disabled: loading,
-                  }}
-                  disabled={loading}
-                  onPress={() => setAttachment(item)}
-                  style={({ pressed }) => [
-                    styles.photoTile,
-                    attachment?.id === item.id && styles.selectedTile,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Camera
-                    size={23}
-                    color={colors.secondary}
-                    strokeWidth={1.4}
-                  />
-                  <Text style={styles.tileLabel}>Photo {index + 1}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {attachment?.kind === 'photo' ? viewer : null}
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Images
+            </Text>
+            {photos.map((photo, index) => (
+              <View key={photo.id} style={styles.viewer}>
+                <Text style={styles.photoCaption}>Photo {index + 1}</Text>
+                <RemoteMedia
+                  session={session}
+                  issue={selected}
+                  attachment={photo}
+                />
+              </View>
+            ))}
           </View>
         ) : null}
         {recordings.length ? (
@@ -497,8 +464,15 @@ export default function ServerRecords({
             ))}
           </View>
         ) : null}
-        {!selected.description && !selected.attachments.length ? (
-          <Text style={styles.hint}>No description or attachments.</Text>
+        {selected.description ? (
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Description
+            </Text>
+            <Text selectable style={styles.description}>
+              {selected.description}
+            </Text>
+          </View>
         ) : null}
       </ScrollView>
     );
@@ -584,9 +558,10 @@ export default function ServerRecords({
               <Text style={styles.recordTitle}>
                 {recordDate(item.clientCreatedAt)}
               </Text>
-              {item.description ? (
+              {item.description || item.analysis?.result?.descriptionSummary ? (
                 <Text numberOfLines={2} style={styles.recordDescription}>
-                  {item.description}
+                  {item.analysis?.result?.descriptionSummary ||
+                    item.description}
                 </Text>
               ) : null}
               <View style={styles.recordMeta}>
@@ -722,8 +697,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 28,
-    lineHeight: 36,
+    fontSize: 34,
+    lineHeight: 44,
     letterSpacing: -0.8,
     color: colors.text,
   },
@@ -791,15 +766,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-    paddingVertical: 19,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.muted,
-    minHeight: 88,
+    padding: 20,
+    marginBottom: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.soft,
+    minHeight: 128,
   },
   recordTitle: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 15,
-    lineHeight: 23,
+    fontSize: 20,
+    lineHeight: 30,
+    letterSpacing: -0.5,
     color: colors.text,
   },
   recordDescription: {
@@ -843,13 +822,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 26,
+    marginBottom: 20,
   },
   onlineLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detailTitle: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 27,
-    lineHeight: 36,
+    fontSize: 38,
+    lineHeight: 48,
     letterSpacing: -0.7,
     color: colors.text,
   },
@@ -860,19 +839,6 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     marginTop: 4,
   },
-  description: {
-    fontFamily: 'Poppins-Regular',
-    fontSize: 16,
-    lineHeight: 27,
-    color: colors.text,
-    marginTop: 28,
-  },
-  location: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 20,
-  },
   section: { marginTop: 32 },
   sectionHeading: {
     flexDirection: 'row',
@@ -882,27 +848,24 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 14,
+    fontSize: 24,
+    lineHeight: 34,
+    letterSpacing: -0.5,
     color: colors.text,
   },
-  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  photoTile: {
-    width: '30%',
-    flexGrow: 0,
-    aspectRatio: 1.15,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-  },
-  selectedTile: { borderColor: colors.text },
-  tileLabel: {
+  description: {
     fontFamily: 'Poppins-Regular',
-    fontSize: 11,
+    fontSize: 15,
+    lineHeight: 26,
+    color: colors.text,
+    marginTop: 10,
+  },
+  photoCaption: {
+    fontFamily: 'Poppins-Medium',
+    fontSize: 12,
+    lineHeight: 20,
     color: colors.secondary,
+    padding: 12,
   },
   recordingRow: {
     flexDirection: 'row',

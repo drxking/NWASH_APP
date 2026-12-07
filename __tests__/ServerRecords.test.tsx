@@ -165,29 +165,41 @@ test('a failed page keeps the current page and retries the failed navigation', a
   expect(content()).toContain('Second server record');
 });
 
-test('details and attachment streams load only when selected and never save local files', async () => {
+test('details show images, recordings and original description after AI details', async () => {
   expect(getServerIssue).not.toHaveBeenCalled();
+  expect(serverMediaSource).not.toHaveBeenCalled();
   await press('View record');
   expect(getServerIssue).toHaveBeenCalledWith(
     session,
     first.id,
     expect.anything(),
   );
-  expect(serverMediaSource).not.toHaveBeenCalled();
-  await press('View server photo 1');
+  const text = content();
+  expect(text).toContain('Record details');
+  expect(text).toContain('Tap condition');
+  expect(text).toContain('Sanitary condition');
+  expect(text.indexOf('Audio summary')).toBeLessThan(text.indexOf('Images'));
+  expect(text.indexOf('Images')).toBeLessThan(text.indexOf('Recordings'));
+  expect(text.indexOf('Recordings')).toBeLessThan(
+    text.indexOf('First server record'),
+  );
+  expect(serverMediaSource).toHaveBeenCalledTimes(1);
   expect(serverMediaSource).toHaveBeenCalledWith(session, first.id, 'photo');
   expect(tree.root.findByType(Image).props.source).toMatchObject({
     headers: { Authorization: 'Bearer fresh' },
     cache: 'reload',
   });
-  await press('Close attachment');
+  expect(Sound.startPlayer).not.toHaveBeenCalled();
   await press('Play server recording 1');
+  expect(serverMediaSource).toHaveBeenCalledWith(session, first.id, 'audio');
   expect(Sound.startPlayer).toHaveBeenCalledWith(
     'https://api.example/photo',
     expect.objectContaining({ Authorization: 'Bearer fresh' }),
   );
-  await press('Back to server records');
+  await press('Close attachment');
   expect(Sound.stopPlayer).toHaveBeenCalled();
+  await press('Back to server records');
+  expect(content()).toContain('First server record');
   expect(saveIssue).not.toHaveBeenCalled();
   expect(copyMedia).not.toHaveBeenCalled();
 });
